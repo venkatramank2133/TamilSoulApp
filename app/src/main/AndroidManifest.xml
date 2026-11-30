@@ -1,0 +1,91 @@
+package com.tamilsoul.filemanager;
+
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.View;
+import android.widget.*;
+import androidx.appcompat.app.AppCompatActivity;
+import java.io.File;
+import java.util.*;
+import com.binary.hyperdroid.windows.config.UIPermissions;
+
+public class MainActivity extends AppCompatActivity {
+    ListView listView;
+    TextView pathText;
+    File currentDir;
+    List<File> fileList = new ArrayList<>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        listView = findViewById(R.id.listView);
+        pathText = findViewById(R.id.pathText);
+
+        // HyperDroid Permission Check
+        if (!UIPermissions.hasPermission(this)) {
+            UIPermissions.requestPermission(this, getPackageName());
+        } else {
+            openDir(Environment.getExternalStorageDirectory());
+        }
+
+        listView.setOnItemClickListener((p, v, pos, id) -> {
+            File f = fileList.get(pos);
+            if (f.isDirectory()) openDir(f);
+            else Toast.makeText(this, f.getName(), Toast.LENGTH_SHORT).show();
+        });
+
+        listView.setOnItemLongClickListener((p, v, pos, id) -> {
+            showOptions(fileList.get(pos));
+            return true;
+        });
+    }
+
+    void openDir(File dir) {
+        currentDir = dir;
+        pathText.setText(dir.getAbsolutePath());
+        fileList.clear();
+        File[] files = dir.listFiles();
+        if (files != null) {
+            Arrays.sort(files, (a,b) -> {
+                if (a.isDirectory() && !b.isDirectory()) return -1;
+                if (!a.isDirectory() && b.isDirectory()) return 1;
+                return a.getName().compareToIgnoreCase(b.getName());
+            });
+            fileList.addAll(Arrays.asList(files));
+        }
+        List<String> names = new ArrayList<>();
+        for (File f : fileList) names.add((f.isDirectory() ? "📁 " : "📄 ") + f.getName());
+        listView.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
+    }
+
+    void showOptions(File f) {
+        String[] opts = {"Rename", "Delete", "Back"};
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(f.getName())
+            .setItems(opts, (d, which) -> {
+                if (which == 0) renameFile(f);
+                if (which == 1) { f.delete(); openDir(currentDir); }
+            }).show();
+    }
+
+    void renameFile(File f) {
+        EditText et = new EditText(this);
+        et.setText(f.getName());
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Rename")
+            .setView(et)
+            .setPositiveButton("OK", (d, w) -> {
+                File newFile = new File(f.getParent(), et.getText().toString());
+                f.renameTo(newFile);
+                openDir(currentDir);
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentDir != null && !currentDir.getAbsolutePath().equals("/sdcard")) {
+            openDir(currentDir.getParentFile());
+        } else super.onBackPressed();
+    }
+}
